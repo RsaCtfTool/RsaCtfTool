@@ -303,3 +303,63 @@ def test_cli_non_numeric_argument_reports_error(flags):
         f"No argument error reported.\nSTDERR:\n{result.stderr}\nSTDOUT:\n{result.stdout}"
     )
     assert result.returncode == 1
+
+
+# ---------------------------------------------------------------------------
+# Early-exit modes use the same --publickey value as the normal path, but
+# glob() gave them an empty list for a missing file (exit 0, nothing done) and
+# a TypeError traceback when --publickey was omitted.
+# ---------------------------------------------------------------------------
+
+
+def _run_cli_early_mode(*args):
+    return subprocess.run(
+        [sys.executable, "-m", "RsaCtfTool.main"] + list(args),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("mode", ["--convert_idrsa_pub", "--isroca"])
+def test_early_exit_mode_reports_unmatched_publickey(tmp_path, mode):
+    """A --publickey that matches no file must be an error, not a silent exit 0."""
+    missing = str(tmp_path / "nope.pub")
+
+    result = _run_cli_early_mode(mode, "--publickey", missing)
+
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "No file matches" in combined, combined
+    assert "Traceback" not in combined, combined
+
+
+@pytest.mark.parametrize("mode", ["--convert_idrsa_pub", "--isroca"])
+def test_early_exit_mode_requires_publickey(mode):
+    """Omitting --publickey must be reported, not raise TypeError in glob()."""
+    result = _run_cli_early_mode(mode)
+
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "--publickey is required" in combined, combined
+    assert "Traceback" not in combined, combined
+
+
+def test_convert_idrsa_pub_still_converts(tmp_path):
+    """A valid ssh-rsa line must still be converted to a PEM public key."""
+    import base64
+    import struct
+
+    def field(value):
+        return struct.pack(">I", len(value)) + value
+
+    blob = field(b"ssh-rsa") + field(b"\x11") + field(b"\x0c\xa1")
+    key = tmp_path / "id_rsa.pub"
+    key.write_text("ssh-rsa " + base64.standard_b64encode(blob).decode() + "\n")
+
+    result = _run_cli_early_mode("--convert_idrsa_pub", "--publickey", str(key))
+
+    combined = result.stdout + result.stderr
+    assert result.returncode == 0, combined
+    assert "BEGIN PUBLIC KEY" in combined, combined
