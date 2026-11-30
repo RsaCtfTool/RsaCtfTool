@@ -375,3 +375,44 @@ def test_cli_conspicuous_missing_key_is_an_error(tmp_path):
     assert result.returncode == 1, combined
     assert "Unable to load the private key" in combined, combined
     assert "Traceback" not in combined, combined
+
+
+# ---------------------------------------------------------------------------
+# --createpub must report missing or invalid key parameters instead of
+# escaping as a TypeError/ValueError traceback.
+# ---------------------------------------------------------------------------
+
+
+def _run_createpub(*args):
+    return subprocess.run(
+        [sys.executable, "-m", "RsaCtfTool.main", "--createpub", *args],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def test_cli_createpub_reports_missing_n_and_e():
+    """--createpub without -n/-e must fail with a one-line message."""
+    result = _run_createpub()
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "Traceback" not in combined, combined
+    assert "--createpub requires -n and -e" in combined, combined
+
+
+def test_cli_createpub_reports_invalid_key_parameters():
+    """--createpub with parameters that cannot form a key must not traceback."""
+    result = _run_createpub("-n", "3233")  # e defaults to 65537, no inverse
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "Traceback" not in combined, combined
+    assert "[!]" in combined, combined
+
+
+def test_cli_createpub_valid_key_still_prints_public_key():
+    """A valid --createpub invocation must keep printing the public key."""
+    result = _run_createpub("-n", "3233", "-e", "17")
+    combined = result.stdout + result.stderr
+    assert result.returncode == 0, combined
+    assert "BEGIN PUBLIC KEY" in result.stdout, combined

@@ -662,7 +662,16 @@ def _handle_early_exit_modes(args, logger):
         check_is_roca(args, logger)
         sys.exit(0)
     if args.createpub:
-        pub_key, priv_key = generate_keys_from_p_q_e_n(args.p, args.q, args.e, args.n)
+        if args.n is None or args.e is None:
+            logger.error("[!] --createpub requires -n and -e (or -p and -q)")
+            sys.exit(1)
+        try:
+            pub_key, priv_key = generate_keys_from_p_q_e_n(
+                args.p, args.q, args.e, args.n
+            )
+        except ValueError as exc:
+            logger.error(f"[!] {exc}")
+            sys.exit(1)
         print(pub_key.decode("utf-8"))
         sys.exit(0)
     if (
