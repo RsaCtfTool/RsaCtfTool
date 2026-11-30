@@ -346,9 +346,27 @@ def run_attacks(args, logger):
     return args
 
 
+def _glob_public_keys(pattern, logger):
+    """Resolve --publickey for the early-exit modes.
+
+    --convert_idrsa_pub and --isroca take the same --publickey value as the
+    normal path, but they call glob() directly: a pattern that matched nothing
+    made them exit 0 without doing anything, and omitting --publickey raised a
+    TypeError traceback. Report both like the normal path does.
+    """
+    if pattern is None:
+        logger.error("[!] --publickey is required with this option")
+        sys.exit(1)
+    matches = sorted(glob(pattern))
+    if not matches:
+        logger.error(f"[!] No file matches {pattern}")
+        sys.exit(1)
+    return matches
+
+
 def convert_idrsa_pub(args, logger):
     # for publickey in args.publickey:
-    publickeys = glob(args.publickey)
+    publickeys = _glob_public_keys(args.publickey, logger)
     for publickey in publickeys:
         logger.info(f"Converting {publickey}: to pem...")
         with open(publickey, "r") as key_data_fd:
@@ -374,7 +392,7 @@ def check_is_roca(args, logger):
         bool: True if any of the public keys are vulnerable, False otherwise.
     """
     vuln = False
-    pubkeyfilelist = glob(args.publickey)
+    pubkeyfilelist = _glob_public_keys(args.publickey, logger)
     for publickey in pubkeyfilelist:
         logger.info(f"[-] Details for {publickey}:")
         with open(publickey, "rb") as key_data_fd:
