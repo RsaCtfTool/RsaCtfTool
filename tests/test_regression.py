@@ -363,3 +363,15 @@ def test_convert_idrsa_pub_still_converts(tmp_path):
     combined = result.stdout + result.stderr
     assert result.returncode == 0, combined
     assert "BEGIN PUBLIC KEY" in combined, combined
+
+
+def test_cli_conspicuous_missing_key_is_an_error(tmp_path):
+    """A --key that cannot be loaded must fail the check, not exit 0."""
+    missing = str(tmp_path / "missing.priv")
+
+    result = _run_cli_early_mode("--isconspicuous", "--key", missing)
+
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "Unable to load the private key" in combined, combined
+    assert "Traceback" not in combined, combined
