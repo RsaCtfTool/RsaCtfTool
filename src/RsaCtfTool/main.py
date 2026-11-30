@@ -273,13 +273,15 @@ def run_conspicuous_check(args, logger):
             )
     except Exception as exc:
         logger.error("Unable to load the private key: %s", exc)
-        return False
+        # A key that cannot be loaded is a failed check, not a clean key:
+        # exiting 0 here made a wrong --key path look like a pass.
+        sys.exit(1)
     if priv_key is None or any(
         value is None
         for value in (priv_key.n, priv_key.p, priv_key.q, priv_key.d, priv_key.e)
     ):
         logger.error("A complete private key is required for conspicuousness checks.")
-        return False
+        sys.exit(1)
     c = priv_key.is_conspicuous()
     if c:
         logger.warning("[!] Key is conspicuous...")
