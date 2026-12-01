@@ -476,7 +476,13 @@ def decrypt_file(args, logger):
 
     # Check if a private key is provided and there's something to decrypt
     if args.key and args.decrypt:
-        priv_key = PrivateKey(filename=args.key, password=args.password)
+        try:
+            priv_key = PrivateKey(filename=args.key, password=args.password)
+        except OSError:
+            # Same user error as the --decryptfile branch above: the key
+            # path could not be read, so report it instead of raising.
+            logger.error("--key : file not found or not readable.")
+            return False
         decrypts = priv_key.decrypt(args.decrypt)
         print_results(args, None, priv_key, decrypts)
         return True

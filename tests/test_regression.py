@@ -163,6 +163,38 @@ def test_cli_decryptfile_shows_output():
     )
 
 
+def test_cli_decryptfile_reports_unreadable_key(tmp_path):
+    """A missing --key during --decryptfile must be reported, not a traceback."""
+    examples = os.path.join(os.path.dirname(__file__), "..", "examples")
+    missing = str(tmp_path / "missing.pem")
+
+    result = _run_cli_early_mode(
+        "--decryptfile", os.path.join(examples, "cipher1"), "--key", missing
+    )
+
+    combined = result.stdout + result.stderr
+    assert "Traceback" not in combined, combined
+    assert "FileNotFoundError" not in result.stderr, combined
+    assert "--key : file not found or not readable." in combined, combined
+    assert result.returncode == 255, combined
+
+
+def test_cli_decryptfile_still_uses_a_readable_key():
+    """A readable --key must keep decrypting the file as before."""
+    examples = os.path.join(os.path.dirname(__file__), "..", "examples")
+
+    result = _run_cli_early_mode(
+        "--decryptfile",
+        os.path.join(examples, "cipher1"),
+        "--key",
+        os.path.join(examples, "conspicuous.priv"),
+    )
+
+    combined = result.stdout + result.stderr
+    assert "Traceback" not in combined, combined
+    assert "Decrypted data" in combined, combined
+
+
 def test_cli_private_n_eq_p_squared_no_crash():
     """CLI --private with n=p^2 must not crash with TypeError."""
     # p=1000000007, n=p^2
