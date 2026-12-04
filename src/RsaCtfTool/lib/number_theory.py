@@ -577,15 +577,16 @@ def phi(n, factors):
 def chinese_remainder(m, a):
     # The classic product formula requires pairwise coprime moduli; with
     # gmpy a non-invertible Ni silently becomes 0 and yields a wrong
-    # residue, so reject the input instead.
-    for i, mi in enumerate(m):
-        for mj in m[i + 1:]:
-            if gcd(mi, mj) != 1:
-                raise ValueError(
-                    "chinese_remainder: moduli must be pairwise coprime"
-                )
+    # residue, so reject the input instead. Pairwise coprime iff each modulus
+    # is coprime to the product of the earlier ones: O(k) gcds, not O(k^2).
+    # That running product is N.
+    N = 1
+    for mi in m:
+        if gcd(mi, N) != 1:
+            raise ValueError("chinese_remainder: moduli must be pairwise coprime")
+        N *= mi
+
     S = 0
-    N = list_prod(m)
     for mi, ai in zip(m, a):
         Ni = N // mi
         S += Ni * invert(Ni, mi) * ai
