@@ -264,6 +264,44 @@ class TestChineseRemainder:
         with pytest.raises(ValueError):
             chinese_remainder([3, 3], [2, 1])
 
+    def test_regression_chinese_remainder_linear_coprime_check(self, monkeypatch):
+        # The coprimality check makes one gcd per modulus, not one per pair.
+        from RsaCtfTool.lib import number_theory
+
+        calls = []
+        real_gcd = number_theory.gcd
+        monkeypatch.setattr(
+            number_theory, "gcd", lambda x, y: calls.append(1) or real_gcd(x, y)
+        )
+        m = [3, 5, 7, 11, 13, 17]
+        chinese_remainder(m, [1] * len(m))
+        assert len(calls) <= len(m)
+
+    @pytest.mark.parametrize(
+        "m",
+        [[], [7], [1, 1], [1, 5], [3, 5, 7], [6, 10, 15], [4, 9, 6], [5, 7, 35]],
+    )
+    def test_chinese_remainder_matches_pairwise_oracle(self, m):
+        # Independent oracle: reject iff some pair shares a factor
+        # ([6, 10, 15] shares no factor across all three, yet every pair does).
+        import math
+
+        def oracle(mods):
+            return all(
+                math.gcd(x, y) == 1 for i, x in enumerate(mods) for y in mods[i + 1 :]
+            )
+
+        assert oracle(m) == oracle(list(m))  # control
+
+        a = [i + 2 for i in range(len(m))]
+        if not oracle(m):
+            with pytest.raises(ValueError):
+                chinese_remainder(m, a)
+            return
+
+        x = chinese_remainder(m, a)
+        assert all(x % mi == ai % mi for mi, ai in zip(m, a))
+
 
 class TestRationalToContfrac:
     """Tests for rational_to_contfrac function."""
