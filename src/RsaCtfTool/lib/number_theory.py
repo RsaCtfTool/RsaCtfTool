@@ -373,14 +373,30 @@ def _powmod(b, e, m):
     return pow(b, e, m)
 
 
+# Range length from which the product tree beats the running product.
+FAC_TREE_MIN = 512
+
+
 def _fac(n):
     """
     Factorial
     """
-    tmp = 1
-    for m in range(n, 1, -1):
-        tmp *= m
-    return tmp
+    factors = range(2, n + 1)
+
+    # short range: running product, e.g. 5! = 2 * 3 * 4 * 5
+    if len(factors) < FAC_TREE_MIN:
+        result = 1
+        for factor in factors:
+            result *= factor
+        return result
+
+    # long range: [2, 3, 4, 5, 6] -> [6, 20, 6] -> [120, 6] -> [720]; an odd tail carries over
+    nums = list(factors)
+    while len(nums) > 1:
+        nums = [a * b for a, b in zip(nums[::2], nums[1::2])] + nums[
+            len(nums) // 2 * 2 :
+        ]
+    return nums[0]
 
 
 def _lucas(n):

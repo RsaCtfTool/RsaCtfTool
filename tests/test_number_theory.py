@@ -3,6 +3,8 @@
 Unit tests for the number_theory module.
 """
 
+import math
+
 import pytest
 
 from RsaCtfTool.lib.number_theory import (
@@ -39,6 +41,7 @@ from RsaCtfTool.lib.number_theory import (
     A135481,
     A000265,
     is_pow2,
+    _fac,
     is_lucas,
     digit_sum,
     dlp_bruteforce,
@@ -414,6 +417,16 @@ class TestFactorial:
         assert fac(1) == 1
         assert fac(5) == 120
         assert fac(10) == 3628800
+
+    def test_regression_fac_pure_python(self):
+        # Pure-Python fallback: below, at and above the product-tree cutoff,
+        # odd/even range lengths, and n < 2.
+        for n in (-3, 0, 1, 2, 3, 100, 510, 511, 512, 513, 1000, 1001):
+            assert _fac(n) == math.factorial(max(n, 0))
+
+    def test_regression_fac_control(self):
+        # Control: the reference agrees with itself.
+        assert math.factorial(1001) == math.factorial(1001)
 
 
 class TestLucas:
