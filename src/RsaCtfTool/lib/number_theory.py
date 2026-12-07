@@ -207,11 +207,9 @@ def miller_rabin(n, k=40):
         a = random.randrange(2, n - 1)
         if (x := pow(a, s, n)) in [1, n - 1]:
             continue
-        j = 0
-        while j <= r - 1:
+        for _ in range(r):
             if (x := pow(x, 2, n)) == (n - 1):
                 break
-            j += 1
         else:
             return False
     return True
@@ -301,10 +299,8 @@ def _primes_yield_gmpy(n):
 
 def _fib(n):
     a, b = 0, 1
-    i = 0
-    while i < n:
+    for _ in range(n):
         a, b = b, a + b
-        i += 1
     return a
 
 
@@ -709,7 +705,7 @@ def inv_mod_pow_of_2(factor, bit_count):
     t = 1
     while t < bit_count:
         t = min(bit_count, t << 1)
-        acc = (acc * (2 - factor * acc)) % (1 << t)
+        acc = (acc * (2 - factor * acc)) & ((1 << t) - 1)
     return acc % m
 
 
