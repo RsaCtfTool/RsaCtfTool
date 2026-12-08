@@ -1,48 +1,85 @@
+
 name: Tests
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    name: test (${{ matrix.python.id }})
+    name: Core tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    continue-on-error: true
+    timeout-minutes: 20
 
     strategy:
-      matrix:
-        python:
-          - { id: "python3.9", version: "3.9" }
-          - { id: "python3.10", version: "3.10" }
       fail-fast: false
+      matrix:
+        python-version:
+          - "3.11"
+          - "3.12"
+          - "3.13"
+          - "3.14"
+          - "3.15"
 
     steps:
-    - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
-    - name: Setup python
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ matrix.python.version }}
-        architecture: x64
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
 
-    - name: Cache pip
-      uses: actions/cache@v4
-      with:
-        path: ~/.cache/pip
-        key: ${{ runner.os }}-${{ matrix.python.id }}-pip-${{ hashFiles('**/requirements.txt') }}
-        restore-keys: |
-          ${{ runner.os }}-${{ matrix.python.id }}-pip-
+      - name: Install project and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
 
-    - name: Install system dependencies
-      run: sudo apt update && sudo apt install -y libgmp3-dev libmpc-dev
+      - name: Run pytest
+        run: python -m pytest -v -m "not slow and not network"
 
-    - name: Install project
-      run: |
-        pip install wheel sagemath pytest
-        pip install -e .
+      - name: Run attack self-tests
+        run: RsaCtfTool --tests --attack all
 
-    - name: Run tests
-      run: RsaCtfTool --tests --attack all
+  sage:
+    name: SageMath integration (Python 3.13)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
-    - name: Run attack tests with pytest
-      # Ignore slow and network based tests
-      run: pytest tests/test_attacks.py -v -m "not slow and not network"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Conda
+        uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+          activate-environment: sage
+          python-version: "3.13"
+          channels: conda-forge
+          channel-priority: strict
+          auto-activate: true
+
+      - name: Install SageMath and project
+        shell: bash -el {0}
+        run: |
+          conda install --yes "sage=10.10"
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Verify SageMath installation
+        shell: bash -el {0}
+        run: |
+          sage --version
+          python -c "import sage.all"
+
+      - name: Run pytest
+        shell: bash -el {0}
+        run: python -m pytest -v -m "not slow and not network"
+
+      - name: Run attack self-tests
+        shell: bash -el {0}
+        run: RsaCtfTool --tests --attack all
