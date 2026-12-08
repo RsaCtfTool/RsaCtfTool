@@ -1,8 +1,10 @@
 # HIGHLY RECOMMENDED TO BUILD LOCALLY, parameters for the gmp-ecm tool will be optimised on local hardware
 
-# Base upon sagemath so that we don't have to deal with that dependency
-FROM python:3-slim
+# Sage is installed from conda-forge (it is not packaged in Debian's python:slim images)
+FROM condaforge/miniforge3
 ENV DEBIAN_FRONTEND=noninteractive
+# Old pinned C sources (ytools, ysieve, msieve, yafu) need relaxed flags on GCC >= 14
+ENV CFLAGS="-std=gnu17 -Wno-error -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types"
 
 # apt-fast
 RUN apt update && apt install -y curl wget aria2
@@ -10,7 +12,7 @@ RUN wget https://raw.githubusercontent.com/ilikenwf/apt-fast/master/apt-fast -O 
 wget https://raw.githubusercontent.com/ilikenwf/apt-fast/master/apt-fast.conf -O /etc/apt-fast.conf &&\
 chmod +x /usr/local/sbin/apt-fast
 
-RUN apt-fast install -y libgmp3-dev libmpc-dev sagemath build-essential libgmp-dev libmpfr-dev \
+RUN apt-fast install -y libgmp3-dev libmpc-dev build-essential libgmp-dev libmpfr-dev \
     gcc musl-dev libssl-dev libffi-dev git gcc g++ make cmake git autoconf \
     libtool zlib1g-dev
 WORKDIR /opt
@@ -64,12 +66,12 @@ RUN git clone https://github.com/radii/msieve.git && \
     make ECM=1 x86_64 && \
     cd ..
 
-# Build yafu (patches gmp lib used), and copy config
+# Build yafu (patches gmp lib used; no AVX2, its SIQS segfaults on recent GCC), and copy config
 RUN git clone https://github.com/bbuhrow/yafu.git && \
     cd yafu && \
     git checkout ca48c65b66a465a5a47cf7da0301f4ef56227573 && \
     sed -i 's/\/users\/buhrow\/src\/c\/gmp_install\/gmp-6.2.0\/lib\/libgmp.a/-lgmp/g' Makefile && \
-    make NFS=1 USE_SSE41=1 USE_AVX2=1 USE_BMI2=1 yafu && \
+    make NFS=1 USE_SSE41=1 USE_BMI2=1 yafu && \
     cp yafu /usr/bin/yafu && \
     cp yafu.ini /usr/bin/yafu.ini && \
     cd ..
@@ -78,10 +80,11 @@ RUN git clone https://github.com/bbuhrow/yafu.git && \
 RUN sed -i "s/% threads=1/threads=$(nproc --all)/g" /usr/bin/yafu.ini && \
     sed -i 's/ecm_path=\.\.\\gmp-ecm\\bin\\x64\\Release\\ecm.exe/ecm_path=\/usr\/bin\/ecm/g' /usr/bin/yafu.ini
 
+# Installed last: conda ships its own compilers, which would shadow the system ones above
+RUN mamba install -y -c conda-forge sage && mamba clean -afy
 WORKDIR /app
 COPY . .
-RUN python -m pip install -r "requirements.txt"
-RUN python -m pip install -r "optional-requirements.txt"
+RUN python -m pip install -r "optional-requirements.txt" && python -m pip install .
 WORKDIR /data
-ENTRYPOINT ["/app/RsaCtfTool.py"]
+ENTRYPOINT ["RsaCtfTool"]
 CMD ["-h"]
