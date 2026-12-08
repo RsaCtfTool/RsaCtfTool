@@ -408,10 +408,12 @@ def _qs_sieve_interval(n, base, sqrt_map, M, progress=True, exclude_halfwidth=0)
                 seg = logs[start::mod]
                 logs[start::mod] = array("d", [v + lp for v in seg])
             nxt = []
+            seen = set()  # O(1) duplicate test; nxt keeps the lift order
             for r in rs:
                 for t_lift in range(p):
                     cand = r + t_lift * mod
-                    if (cand * cand - n) % (mod * p) == 0 and cand not in nxt:
+                    if (cand * cand - n) % (mod * p) == 0 and cand not in seen:
+                        seen.add(cand)
                         nxt.append(cand)
             rs = nxt
             mod *= p

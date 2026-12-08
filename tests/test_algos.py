@@ -522,6 +522,16 @@ class TestQSSieveInterval:
         found_positive = any(x * x - n > 0 for x, _, _ in relations)
         assert found_negative or found_positive
 
+    def test_regression_sieve_square_full_modulus(self):
+        # p | n with p^k | n: every lift is a root, so nxt grows to p entries.
+        # Golden values taken from the list-membership implementation.
+        n = 3**9 * 5**4 * 1000003
+        base, sqrt_map = _build_qs_factor_base(n, 400)
+        relations = _qs_sieve_interval(n, base, sqrt_map, 3000, progress=False)
+        assert len(relations) == 665
+        assert sum(x for x, _, _ in relations) == 2332503735
+        assert sum(sum(exp) for _, _, exp in relations) == 6615
+
 
 class TestQuadraticSieve:
     """Tests for quadratic_sieve."""

@@ -163,6 +163,38 @@ def test_cli_decryptfile_shows_output():
     )
 
 
+def test_cli_decryptfile_reports_unreadable_key(tmp_path):
+    """A missing --key during --decryptfile must be reported, not a traceback."""
+    examples = os.path.join(os.path.dirname(__file__), "..", "examples")
+    missing = str(tmp_path / "missing.pem")
+
+    result = _run_cli_early_mode(
+        "--decryptfile", os.path.join(examples, "cipher1"), "--key", missing
+    )
+
+    combined = result.stdout + result.stderr
+    assert "Traceback" not in combined, combined
+    assert "FileNotFoundError" not in result.stderr, combined
+    assert "--key : file not found or not readable." in combined, combined
+    assert result.returncode == 255, combined
+
+
+def test_cli_decryptfile_still_uses_a_readable_key():
+    """A readable --key must keep decrypting the file as before."""
+    examples = os.path.join(os.path.dirname(__file__), "..", "examples")
+
+    result = _run_cli_early_mode(
+        "--decryptfile",
+        os.path.join(examples, "cipher1"),
+        "--key",
+        os.path.join(examples, "conspicuous.priv"),
+    )
+
+    combined = result.stdout + result.stderr
+    assert "Traceback" not in combined, combined
+    assert "Decrypted data" in combined, combined
+
+
 def test_cli_private_n_eq_p_squared_no_crash():
     """CLI --private with n=p^2 must not crash with TypeError."""
     # p=1000000007, n=p^2
@@ -303,3 +335,116 @@ def test_cli_non_numeric_argument_reports_error(flags):
         f"No argument error reported.\nSTDERR:\n{result.stderr}\nSTDOUT:\n{result.stdout}"
     )
     assert result.returncode == 1
+
+
+# ---------------------------------------------------------------------------
+# Early-exit modes use the same --publickey value as the normal path, but
+# glob() gave them an empty list for a missing file (exit 0, nothing done) and
+# a TypeError traceback when --publickey was omitted.
+# ---------------------------------------------------------------------------
+
+
+def _run_cli_early_mode(*args):
+    return subprocess.run(
+        [sys.executable, "-m", "RsaCtfTool.main"] + list(args),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("mode", ["--convert_idrsa_pub", "--isroca"])
+def test_early_exit_mode_reports_unmatched_publickey(tmp_path, mode):
+    """A --publickey that matches no file must be an error, not a silent exit 0."""
+    missing = str(tmp_path / "nope.pub")
+
+    result = _run_cli_early_mode(mode, "--publickey", missing)
+
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "No file matches" in combined, combined
+    assert "Traceback" not in combined, combined
+
+
+@pytest.mark.parametrize("mode", ["--convert_idrsa_pub", "--isroca"])
+def test_early_exit_mode_requires_publickey(mode):
+    """Omitting --publickey must be reported, not raise TypeError in glob()."""
+    result = _run_cli_early_mode(mode)
+
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "--publickey is required" in combined, combined
+    assert "Traceback" not in combined, combined
+
+
+def test_convert_idrsa_pub_still_converts(tmp_path):
+    """A valid ssh-rsa line must still be converted to a PEM public key."""
+    import base64
+    import struct
+
+    def field(value):
+        return struct.pack(">I", len(value)) + value
+
+    blob = field(b"ssh-rsa") + field(b"\x11") + field(b"\x0c\xa1")
+    key = tmp_path / "id_rsa.pub"
+    key.write_text("ssh-rsa " + base64.standard_b64encode(blob).decode() + "\n")
+
+    result = _run_cli_early_mode("--convert_idrsa_pub", "--publickey", str(key))
+
+    combined = result.stdout + result.stderr
+    assert result.returncode == 0, combined
+    assert "BEGIN PUBLIC KEY" in combined, combined
+
+
+def test_cli_conspicuous_missing_key_is_an_error(tmp_path):
+    """A --key that cannot be loaded must fail the check, not exit 0."""
+    missing = str(tmp_path / "missing.priv")
+
+    result = _run_cli_early_mode("--isconspicuous", "--key", missing)
+
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "Unable to load the private key" in combined, combined
+    assert "Traceback" not in combined, combined
+
+
+# ---------------------------------------------------------------------------
+# --createpub must report missing or invalid key parameters instead of
+# escaping as a TypeError/ValueError traceback.
+# ---------------------------------------------------------------------------
+
+
+def _run_createpub(*args):
+    return subprocess.run(
+        [sys.executable, "-m", "RsaCtfTool.main", "--createpub", *args],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def test_cli_createpub_reports_missing_n_and_e():
+    """--createpub without -n/-e must fail with a one-line message."""
+    result = _run_createpub()
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "Traceback" not in combined, combined
+    assert "--createpub requires -n and -e" in combined, combined
+
+
+def test_cli_createpub_reports_invalid_key_parameters():
+    """--createpub with parameters that cannot form a key must not traceback."""
+    result = _run_createpub("-n", "3233")  # e defaults to 65537, no inverse
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "Traceback" not in combined, combined
+    assert "[!]" in combined, combined
+
+
+def test_cli_createpub_valid_key_still_prints_public_key():
+    """A valid --createpub invocation must keep printing the public key."""
+    result = _run_createpub("-n", "3233", "-e", "17")
+    combined = result.stdout + result.stderr
+    assert result.returncode == 0, combined
+    assert "BEGIN PUBLIC KEY" in result.stdout, combined

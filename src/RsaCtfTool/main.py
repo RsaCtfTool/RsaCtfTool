@@ -273,13 +273,15 @@ def run_conspicuous_check(args, logger):
             )
     except Exception as exc:
         logger.error("Unable to load the private key: %s", exc)
-        return False
+        # A key that cannot be loaded is a failed check, not a clean key:
+        # exiting 0 here made a wrong --key path look like a pass.
+        sys.exit(1)
     if priv_key is None or any(
         value is None
         for value in (priv_key.n, priv_key.p, priv_key.q, priv_key.d, priv_key.e)
     ):
         logger.error("A complete private key is required for conspicuousness checks.")
-        return False
+        sys.exit(1)
     c = priv_key.is_conspicuous()
     if c:
         logger.warning("[!] Key is conspicuous...")
@@ -346,9 +348,27 @@ def run_attacks(args, logger):
     return args
 
 
+def _glob_public_keys(pattern, logger):
+    """Resolve --publickey for the early-exit modes.
+
+    --convert_idrsa_pub and --isroca take the same --publickey value as the
+    normal path, but they call glob() directly: a pattern that matched nothing
+    made them exit 0 without doing anything, and omitting --publickey raised a
+    TypeError traceback. Report both like the normal path does.
+    """
+    if pattern is None:
+        logger.error("[!] --publickey is required with this option")
+        sys.exit(1)
+    matches = sorted(glob(pattern))
+    if not matches:
+        logger.error(f"[!] No file matches {pattern}")
+        sys.exit(1)
+    return matches
+
+
 def convert_idrsa_pub(args, logger):
     # for publickey in args.publickey:
-    publickeys = glob(args.publickey)
+    publickeys = _glob_public_keys(args.publickey, logger)
     for publickey in publickeys:
         logger.info(f"Converting {publickey}: to pem...")
         with open(publickey, "r") as key_data_fd:
@@ -374,7 +394,7 @@ def check_is_roca(args, logger):
         bool: True if any of the public keys are vulnerable, False otherwise.
     """
     vuln = False
-    pubkeyfilelist = glob(args.publickey)
+    pubkeyfilelist = _glob_public_keys(args.publickey, logger)
     for publickey in pubkeyfilelist:
         logger.info(f"[-] Details for {publickey}:")
         with open(publickey, "rb") as key_data_fd:
@@ -456,7 +476,13 @@ def decrypt_file(args, logger):
 
     # Check if a private key is provided and there's something to decrypt
     if args.key and args.decrypt:
-        priv_key = PrivateKey(filename=args.key, password=args.password)
+        try:
+            priv_key = PrivateKey(filename=args.key, password=args.password)
+        except OSError:
+            # Same user error as the --decryptfile branch above: the key
+            # path could not be read, so report it instead of raising.
+            logger.error("--key : file not found or not readable.")
+            return False
         decrypts = priv_key.decrypt(args.decrypt)
         print_results(args, None, priv_key, decrypts)
         return True
@@ -642,7 +668,16 @@ def _handle_early_exit_modes(args, logger):
         check_is_roca(args, logger)
         sys.exit(0)
     if args.createpub:
-        pub_key, priv_key = generate_keys_from_p_q_e_n(args.p, args.q, args.e, args.n)
+        if args.n is None or args.e is None:
+            logger.error("[!] --createpub requires -n and -e (or -p and -q)")
+            sys.exit(1)
+        try:
+            pub_key, priv_key = generate_keys_from_p_q_e_n(
+                args.p, args.q, args.e, args.n
+            )
+        except ValueError as exc:
+            logger.error(f"[!] {exc}")
+            sys.exit(1)
         print(pub_key.decode("utf-8"))
         sys.exit(0)
     if (

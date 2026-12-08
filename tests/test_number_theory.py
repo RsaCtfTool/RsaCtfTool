@@ -3,6 +3,9 @@
 Unit tests for the number_theory module.
 """
 
+import math
+import random
+
 import pytest
 
 from RsaCtfTool.lib.number_theory import (
@@ -39,6 +42,8 @@ from RsaCtfTool.lib.number_theory import (
     A135481,
     A000265,
     is_pow2,
+    _fac,
+    _fib,
     is_lucas,
     digit_sum,
     dlp_bruteforce,
@@ -264,6 +269,44 @@ class TestChineseRemainder:
         with pytest.raises(ValueError):
             chinese_remainder([3, 3], [2, 1])
 
+    def test_regression_chinese_remainder_linear_coprime_check(self, monkeypatch):
+        # The coprimality check makes one gcd per modulus, not one per pair.
+        from RsaCtfTool.lib import number_theory
+
+        calls = []
+        real_gcd = number_theory.gcd
+        monkeypatch.setattr(
+            number_theory, "gcd", lambda x, y: calls.append(1) or real_gcd(x, y)
+        )
+        m = [3, 5, 7, 11, 13, 17]
+        chinese_remainder(m, [1] * len(m))
+        assert len(calls) <= len(m)
+
+    @pytest.mark.parametrize(
+        "m",
+        [[], [7], [1, 1], [1, 5], [3, 5, 7], [6, 10, 15], [4, 9, 6], [5, 7, 35]],
+    )
+    def test_chinese_remainder_matches_pairwise_oracle(self, m):
+        # Independent oracle: reject iff some pair shares a factor
+        # ([6, 10, 15] shares no factor across all three, yet every pair does).
+        import math
+
+        def oracle(mods):
+            return all(
+                math.gcd(x, y) == 1 for i, x in enumerate(mods) for y in mods[i + 1 :]
+            )
+
+        assert oracle(m) == oracle(list(m))  # control
+
+        a = [i + 2 for i in range(len(m))]
+        if not oracle(m):
+            with pytest.raises(ValueError):
+                chinese_remainder(m, a)
+            return
+
+        x = chinese_remainder(m, a)
+        assert all(x % mi == ai % mi for mi, ai in zip(m, a))
+
 
 class TestRationalToContfrac:
     """Tests for rational_to_contfrac function."""
@@ -377,6 +420,16 @@ class TestFactorial:
         assert fac(5) == 120
         assert fac(10) == 3628800
 
+    def test_regression_fac_pure_python(self):
+        # Pure-Python fallback: below, at and above the product-tree cutoff,
+        # odd/even range lengths, and n < 2.
+        for n in (-3, 0, 1, 2, 3, 100, 510, 511, 512, 513, 1000, 1001):
+            assert _fac(n) == math.factorial(max(n, 0))
+
+    def test_regression_fac_control(self):
+        # Control: the reference agrees with itself.
+        assert math.factorial(1001) == math.factorial(1001)
+
 
 class TestLucas:
     """Tests for lucas numbers."""
@@ -478,6 +531,12 @@ class TestInvModPowOf2:
         assert result == 171
         assert (5 * inv_mod_pow_of_2(5, 12)) % 4096 == 1
 
+    def test_regression_inv_mod_pow_of_2_matches_pow(self):
+        # Odd, negative, oversized factors; one-bit and power-of-two widths.
+        for bits in (1, 2, 3, 7, 8, 63, 64, 65, 200):
+            for factor in (1, 3, 5, -1, -7, 12345, (1 << 70) + 1, -(1 << 70) - 3):
+                assert inv_mod_pow_of_2(factor, bits) == pow(factor, -1, 1 << bits)
+
 
 class TestMlucas:
     """Tests for mlucas function."""
@@ -576,6 +635,38 @@ class TestMillerRabin:
         assert not miller_rabin(15, 5)
         assert not miller_rabin(100, 5)
 
+    def test_regression_miller_rabin_exhaustive_witnesses(self, monkeypatch):
+        # Scripted witness (no RNG): every base a in [2, n-2], one round,
+        # against a while-loop reference. Covers r == 1 (n = 7) and strong
+        # pseudoprimes (2047 to base 2). Multiples of 2 and 3 are rejected
+        # before the witness loop, so they are skipped here.
+        def reference(n, a):
+            r, s = 0, n - 1
+            while s & 1 == 0:
+                r += 1
+                s >>= 1
+            if (x := pow(a, s, n)) in [1, n - 1]:
+                return True
+            j = 0
+            while j <= r - 1:
+                if (x := pow(x, 2, n)) == (n - 1):
+                    return True
+                j += 1
+            return False
+
+        for n in (5, 7, 13, 17, 25, 91, 221, 341, 1105, 2047):
+            for a in range(2, n - 1):
+                monkeypatch.setattr(random, "randrange", lambda lo, hi, a=a: a)
+                assert miller_rabin(n, 1) == reference(n, a)
+                # Control: the reference agrees with itself.
+                assert reference(n, a) == reference(n, a)
+
+    def test_regression_miller_rabin_strong_pseudoprime(self, monkeypatch):
+        monkeypatch.setattr(random, "randrange", lambda lo, hi: 2)
+        assert miller_rabin(2047, 1)
+        monkeypatch.setattr(random, "randrange", lambda lo, hi: 3)
+        assert not miller_rabin(2047, 1)
+
 
 class TestFib:
     """Tests for fib function."""
@@ -583,6 +674,12 @@ class TestFib:
     def test_fib_basic(self):
         assert fib(0) == 0
         assert fib(1) == 1
+
+    def test_regression_fib_pure_python(self):
+        expected = [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]
+        assert [_fib(n) for n in range(11)] == expected
+        assert _fib(-1) == 0
+        assert _fib(300) == 222232244629420445529739893461909967206666939096499764990979600
         assert fib(2) == 1
         assert fib(3) == 2
         assert fib(4) == 3

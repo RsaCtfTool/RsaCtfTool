@@ -207,11 +207,9 @@ def miller_rabin(n, k=40):
         a = random.randrange(2, n - 1)
         if (x := pow(a, s, n)) in [1, n - 1]:
             continue
-        j = 0
-        while j <= r - 1:
+        for _ in range(r):
             if (x := pow(x, 2, n)) == (n - 1):
                 break
-            j += 1
         else:
             return False
     return True
@@ -301,10 +299,8 @@ def _primes_yield_gmpy(n):
 
 def _fib(n):
     a, b = 0, 1
-    i = 0
-    while i < n:
+    for _ in range(n):
         a, b = b, a + b
-        i += 1
     return a
 
 
@@ -373,14 +369,30 @@ def _powmod(b, e, m):
     return pow(b, e, m)
 
 
+# Range length from which the product tree beats the running product.
+FAC_TREE_MIN = 512
+
+
 def _fac(n):
     """
     Factorial
     """
-    tmp = 1
-    for m in range(n, 1, -1):
-        tmp *= m
-    return tmp
+    factors = range(2, n + 1)
+
+    # short range: running product, e.g. 5! = 2 * 3 * 4 * 5
+    if len(factors) < FAC_TREE_MIN:
+        result = 1
+        for factor in factors:
+            result *= factor
+        return result
+
+    # long range: [2, 3, 4, 5, 6] -> [6, 20, 6] -> [120, 6] -> [720]; an odd tail carries over
+    nums = list(factors)
+    while len(nums) > 1:
+        nums = [a * b for a, b in zip(nums[::2], nums[1::2])] + nums[
+            len(nums) // 2 * 2 :
+        ]
+    return nums[0]
 
 
 def _lucas(n):
@@ -577,15 +589,16 @@ def phi(n, factors):
 def chinese_remainder(m, a):
     # The classic product formula requires pairwise coprime moduli; with
     # gmpy a non-invertible Ni silently becomes 0 and yields a wrong
-    # residue, so reject the input instead.
-    for i, mi in enumerate(m):
-        for mj in m[i + 1:]:
-            if gcd(mi, mj) != 1:
-                raise ValueError(
-                    "chinese_remainder: moduli must be pairwise coprime"
-                )
+    # residue, so reject the input instead. Pairwise coprime iff each modulus
+    # is coprime to the product of the earlier ones: O(k) gcds, not O(k^2).
+    # That running product is N.
+    N = 1
+    for mi in m:
+        if gcd(mi, N) != 1:
+            raise ValueError("chinese_remainder: moduli must be pairwise coprime")
+        N *= mi
+
     S = 0
-    N = list_prod(m)
     for mi, ai in zip(m, a):
         Ni = N // mi
         S += Ni * invert(Ni, mi) * ai
@@ -692,7 +705,7 @@ def inv_mod_pow_of_2(factor, bit_count):
     t = 1
     while t < bit_count:
         t = min(bit_count, t << 1)
-        acc = (acc * (2 - factor * acc)) % (1 << t)
+        acc = (acc * (2 - factor * acc)) & ((1 << t) - 1)
     return acc % m
 
 
