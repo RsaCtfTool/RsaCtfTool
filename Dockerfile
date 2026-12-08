@@ -4,6 +4,7 @@ RUN apk update && \
     gmp-dev mpfr-dev mpc1-dev gcc musl-dev openssl-dev libffi-dev git gcc g++ make cmake git
 WORKDIR /app
 COPY . .
-RUN pip install -r "requirements.txt"
+RUN pip install -r "requirements.txt" && \
+    pip install --no-deps .
 WORKDIR /data
-ENTRYPOINT ["/app/src/RsaCtfTool/main.py"]
+ENTRYPOINT ["python", "-m", "RsaCtfTool"]
