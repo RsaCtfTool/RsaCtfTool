@@ -51,6 +51,7 @@ from RsaCtfTool.lib.number_theory import (
     common_modulus_related_message,
     neg_pow,
     tonelli,
+    nth_roots_mod_prime,
     miller_rabin,
     trivial_factorization_with_n_b,
     trivial_factorization_with_n_phi,
@@ -554,6 +555,49 @@ class TestTonelli:
         assert powmod(r, 2, 11) == 3
 
 
+class TestNthRootsModPrime:
+    """Tests for nth_roots_mod_prime: all x with x^e == c (mod p)."""
+
+    @staticmethod
+    def _brute(c, e, p):
+        # Independent oracle: try every residue.
+        return [x for x in range(p) if pow(x, e, p) == c % p]
+
+    def test_oracle_control(self):
+        assert self._brute(4, 2, 7) == self._brute(4, 2, 7) == [2, 5]
+
+    # p - 1 covers coprime e, e = 2, odd prime e and prime powers
+    # (73 - 1 = 2^3 * 3^2, 97 - 1 = 2^5 * 3).
+    @pytest.mark.parametrize("p", [2, 3, 5, 7, 11, 13, 31, 37, 41, 73, 97])
+    @pytest.mark.parametrize("e", [1, 2, 3, 4, 5, 6, 8, 9, 12])
+    def test_matches_bruteforce(self, p, e):
+        for c in range(p):
+            assert nth_roots_mod_prime(c, e, p) == self._brute(c, e, p)
+
+    def test_zero_has_only_zero_root(self):
+        assert nth_roots_mod_prime(0, 6, 97) == [0]
+        assert nth_roots_mod_prime(97, 6, 97) == [0]
+
+    def test_non_residue_has_no_roots(self):
+        # 3 is a quadratic non-residue mod 7.
+        assert nth_roots_mod_prime(3, 2, 7) == []
+
+    def test_large_prime(self):
+        # 2^127 - 1: p - 1 = 2 * 3^3 * 7^2 * 19 * 43 * 73 * ..., gcd(21, p - 1) = 21.
+        p = (1 << 127) - 1
+        e = 21
+        c = pow(0xC0FFEE, e, p)
+        roots = nth_roots_mod_prime(c, e, p)
+        assert len(set(roots)) == 21
+        assert all(pow(x, e, p) == c for x in roots)
+        assert 0xC0FFEE in roots
+
+    def test_limit_enforced(self):
+        # gcd(4, 96) = 4 roots exceed limit 2: refused before generating.
+        with pytest.raises(ValueError):
+            nth_roots_mod_prime(1, 4, 97, limit=2)
+
+
 class TestIsDivisible:
     """Tests for is_divisible function."""
 
@@ -679,7 +723,9 @@ class TestFib:
         expected = [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]
         assert [_fib(n) for n in range(11)] == expected
         assert _fib(-1) == 0
-        assert _fib(300) == 222232244629420445529739893461909967206666939096499764990979600
+        assert (
+            _fib(300) == 222232244629420445529739893461909967206666939096499764990979600
+        )
         assert fib(2) == 1
         assert fib(3) == 2
         assert fib(4) == 3
