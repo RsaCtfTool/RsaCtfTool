@@ -7,8 +7,8 @@ This document tracks which attacks have test coverage in `tests/test_attacks.py`
 | Category | Total | With Tests | Without Tests |
 |----------|-------|------------|---------------|
 | Single Key | 55 | 17 | 38 |
-| Multi Keys | 4 | 4 | 0 |
-| **Total** | **59** | **21** | **38** |
+| Multi Keys | 5 | 5 | 0 |
+| **Total** | **60** | **22** | **38** |
 
 ---
 
@@ -78,6 +78,7 @@ This document tracks which attacks have test coverage in `tests/test_attacks.py`
 - [x] common_factors.py
 - [x] common_modulus_related_message.py
 - [x] hastads.py
+- [x] implicit_factoring_msb.py
 - [x] same_n_huge_e.py
 
 ---

@@ -799,6 +799,18 @@ class TestPartialPAttack:
         assert recovered.n == p * q
         assert {int(recovered.p), int(recovered.q)} == {p, q}
 
+class TestImplicitFactoringMsbAttack:
+    def test_implicit_factoring_msb_attack(self):
+        result = _run(
+            "--publickey",
+            "examples/implicitfactoring1.pub,examples/implicitfactoring2.pub",
+            "--private",
+            "--attack",
+            "implicit_factoring_msb",
+        )
+        assert result.returncode == 0
+
+
 class TestExitCode:
     def test_failed_crack_exits_nonzero(self):
         # smallq cannot factor this key: nothing recovered must mean exit 1.
