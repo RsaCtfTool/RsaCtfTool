@@ -634,6 +634,81 @@ def tonelli(n, p):
     return r
 
 
+def _rth_root(a, r, p, z):
+    """One x with x^r == a (mod p), for prime r | p - 1, a an r-th residue
+    and z an r-th non-residue. r = 2 uses tonelli; otherwise
+    Adleman-Manders-Miller.
+    """
+    if r == 2:
+        return tonelli(a, p)
+
+    # p - 1 = r^s * t with r not dividing t.
+    t, s = remove(p - 1, r)
+
+    # alpha * r == 1 (mod t), so (a^alpha)^r == a up to an r^s-torsion factor h.
+    alpha = int(invmod(r, t)) if t > 1 else 0
+    unity = powmod(z, (p - 1) // r, p)
+    b = powmod(a, r * alpha - 1, p) if alpha else invmod(a, p)
+    c = powmod(z, t, p)
+    h = 1
+
+    # Kill b's r-power-order part one digit at a time.
+    for i in range(1, s):
+        d = powmod(b, r ** (s - 1 - i), p)
+        j = 0 if d == 1 else r - dlp_bruteforce(unity, d, p)
+        b = b * powmod(c, r * j, p) % p
+        h = h * powmod(c, j, p) % p
+        c = powmod(c, r, p)
+
+    return powmod(a, alpha, p) * h % p
+
+
+def nth_roots_mod_prime(c, e, p, limit=1 << 16):
+    """All x in [0, p) with x^e == c (mod p), sorted, for prime p and e >= 1.
+    Example: nth_roots_mod_prime(4, 2, 7) == [2, 5].
+    Raises ValueError when there could be more than limit roots.
+    """
+    c %= p
+    if c == 0:
+        return [0]
+
+    g = int(gcd(e, p - 1))
+    if g > limit:
+        raise ValueError(f"nth_roots_mod_prime: {g} roots exceed limit {limit}")
+
+    # c is an e-th residue iff c^((p-1)/g) == 1.
+    if powmod(c, (p - 1) // g, p) != 1:
+        return []
+
+    # u * e == g (mod p - 1), so x^e == c iff x^g == c^u: reduce to g | p - 1.
+    _, u, _ = gcdext(e, p - 1)
+    roots = [int(powmod(c, u % (p - 1), p))]
+
+    # Take r-th roots prime by prime; each root spawns r roots via unity.
+    q = 2
+    while g > 1:
+        g, k = remove(g, q)
+        if k == 0:
+            q = int(next_prime(q))
+            continue
+
+        z = next(z for z in range(2, p) if powmod(z, (p - 1) // q, p) != 1)
+        unity = powmod(z, (p - 1) // q, p)
+        for _ in range(k):
+            next_roots = []
+            for a in roots:
+                if powmod(a, (p - 1) // q, p) != 1:
+                    continue
+                x = _rth_root(a, q, p, z)
+                for _ in range(q):
+                    next_roots.append(int(x))
+                    x = x * unity % p
+            roots = next_roots
+        q = int(next_prime(q))
+
+    return sorted(roots)
+
+
 def is_cube(n):
     b = False
     if (n % 9) in [0, 1, 8]:
@@ -690,6 +765,7 @@ def convergents_from_contfrac(frac, progress=False):
         convergents.append((num, denom))
 
     return convergents
+
 
 def inv_mod_pow_of_2(factor, bit_count):
     """
@@ -778,6 +854,7 @@ __all__ = [
     "phi",
     "list_prod",
     "chinese_remainder",
+    "nth_roots_mod_prime",
     "ilogb",
     "mul",
     "cuberoot",
