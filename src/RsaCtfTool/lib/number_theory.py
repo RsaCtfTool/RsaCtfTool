@@ -649,14 +649,14 @@ def amm_rth_root(a, r, p):
     if a == 0:
         return 0
 
-    if r == 2:
-        return tonelli_shanks(a, p)
-
     if (p - 1) % r:
         raise ValueError("r must divide p-1")
 
     if pow(a, (p - 1) // r, p) != 1:
         return None
+
+    if r == 2:
+        return tonelli(a, p)
 
     t = p - 1
     s = 0
