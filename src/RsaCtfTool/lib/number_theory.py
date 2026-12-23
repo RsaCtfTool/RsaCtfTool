@@ -79,7 +79,7 @@ def getpubkeysz(n):
 
 
 def is_pow2(n):
-    return n & (n - 1) == 0
+    return n > 0 and (n & (n - 1)) == 0
 
 
 def _gcdext(a, b):
