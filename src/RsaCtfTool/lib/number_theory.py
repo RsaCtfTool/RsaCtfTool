@@ -633,6 +633,71 @@ def tonelli(n, p):
         m = i
     return r
 
+def amm_rth_root(a, r, p):
+    """Find one x such that x^r = a (mod p).
+
+    Assumptions:
+      - p is prime
+      - r is an odd prime
+      - r divides p-1
+      - a is an r-th power residue
+
+    Returns None if no solution exists.
+    """
+    a %= p
+
+    if a == 0:
+        return 0
+
+    if r == 2:
+        return tonelli_shanks(a, p)
+
+    if (p - 1) % r:
+        raise ValueError("r must divide p-1")
+
+    if pow(a, (p - 1) // r, p) != 1:
+        return None
+
+    t = p - 1
+    s = 0
+
+    while t % r == 0:
+        t //= r
+        s += 1
+
+    alpha = pow(r, -1, t) if t > 1 else 0
+
+    # Find an r-th power non-residue.
+    z = 2
+    while pow(z, (p - 1) // r, p) == 1:
+        z += 1
+
+    unity = pow(z, (p - 1) // r, p)
+    c = pow(z, t, p)
+
+    b = pow(a, r * alpha - 1, p) if alpha else pow(a, -1, p)
+    h = 1
+
+    for i in range(1, s):
+        d = pow(b, r ** (s - 1 - i), p)
+
+        j = 0
+        if d != 1:
+            x = 1
+            for j in range(r):
+                if x == d:
+                    break
+                x = x * unity % p
+            else:
+                raise ArithmeticError("AMM discrete-log correction failed")
+
+            j = r - j
+
+        b = b * pow(c, r * j, p) % p
+        h = h * pow(c, j, p) % p
+        c = pow(c, r, p)
+
+    return pow(a, alpha, p) * h % p
 
 def is_cube(n):
     b = False
