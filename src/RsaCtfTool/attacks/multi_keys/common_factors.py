@@ -17,9 +17,11 @@ class Attack(AbstractAttack):
             return None, None
 
         pubs = [pub.n for pub in publickeys]
+        # Deduplicate moduli before product so duplicate keys do not mask shared primes (gcd(n1, n1*n2) == n1)
+        unique_pubs = list(dict.fromkeys(pubs))
         # Try to find the gcd between each pair of moduli and resolve the private keys if gcd > 1
         priv_keys = []
-        M = list_prod(tuple(pubs))
+        M = list_prod(tuple(unique_pubs))
         for i in range(0, len(pubs)):
             pub = pubs[i]
             p = gcd(pub, M // pub)
