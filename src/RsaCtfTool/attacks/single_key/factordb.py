@@ -22,6 +22,8 @@ class Attack(AbstractAttack):
         try:
             n = publickey.n
             pq = getfdb(n)
+            if not pq:
+                return None, None
             if pq[0] != n:
                 if len(pq) != 2:
                     self.logger.error(
