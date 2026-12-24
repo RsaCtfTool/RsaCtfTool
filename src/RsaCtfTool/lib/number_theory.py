@@ -650,7 +650,11 @@ def amm_rth_root(a, r, p):
         return 0
 
     if r == 2:
-        return tonelli_shanks(a, p)
+        # tonelli runs the residue check itself; don't pay for it twice.
+        try:
+            return tonelli(a, p)
+        except AssertionError:
+            return None
 
     if (p - 1) % r:
         raise ValueError("r must divide p-1")

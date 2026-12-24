@@ -51,6 +51,7 @@ from RsaCtfTool.lib.number_theory import (
     common_modulus_related_message,
     neg_pow,
     tonelli,
+    amm_rth_root,
     miller_rabin,
     trivial_factorization_with_n_b,
     trivial_factorization_with_n_phi,
@@ -552,6 +553,18 @@ class TestTonelli:
     def test_tonelli_basic(self):
         r = tonelli(3, 11)
         assert powmod(r, 2, 11) == 3
+
+
+class TestAmmRthRoot:
+    """Tests for amm_rth_root: one x with x^r == a (mod p)."""
+
+    # p - 1 covers s = 1 (7, 11) and s > 1 (41 - 1 = 2^3 * 5, 97 - 1 = 2^5 * 3).
+    @pytest.mark.parametrize("p", [7, 11, 41, 97])
+    def test_regression_amm_square_root(self, p):
+        for a in range(p):
+            # Independent oracle: try every residue.
+            roots = [x for x in range(p) if x * x % p == a]
+            assert amm_rth_root(a, 2, p) in (roots or [None])
 
 
 class TestIsDivisible:
