@@ -211,6 +211,31 @@ def test_cli_decryptfile_still_uses_a_readable_key():
     assert "Decrypted data" in combined, combined
 
 
+def test_cli_partial_reports_unreadable_key(tmp_path):
+    """A missing --key with --partial must be reported, not a traceback."""
+    missing = tmp_path / "missing.priv"
+
+    result = _run_cli_early_mode("--partial", "--key", str(missing))
+
+    combined = result.stdout + result.stderr
+    assert "Traceback" not in combined, combined
+    assert "--key : file not found or not readable." in combined, combined
+    assert result.returncode == 1, combined
+
+
+def test_cli_partial_reports_malformed_key(tmp_path):
+    """A --key whose contents cannot be parsed with --partial must be reported."""
+    malformed = tmp_path / "malformed.pem"
+    malformed.write_text("not a key\n", encoding="utf-8")
+
+    result = _run_cli_early_mode("--partial", "--key", str(malformed))
+
+    combined = result.stdout + result.stderr
+    assert "Traceback" not in combined, combined
+    assert f"[!] Could not parse the key file {malformed}" in combined, combined
+    assert result.returncode == 1, combined
+
+
 def test_cli_private_n_eq_p_squared_no_crash():
     """CLI --private with n=p^2 must not crash with TypeError."""
     # p=1000000007, n=p^2

@@ -340,7 +340,14 @@ def run_attacks(args, logger):
             args.cracked |= result is True or attackobj.has_results()
     if args.publickey is None:
         if args.partial:
-            priv_key = PrivateKey(filename=args.key, password=None)
+            try:
+                priv_key = PrivateKey(filename=args.key, password=None)
+            except OSError:
+                logger.error("--key : file not found or not readable.")
+                sys.exit(1)
+            except ValueError:
+                logger.error(f"[!] Could not parse the key file {args.key}")
+                sys.exit(1)
             result = attackobj.attack_single_key(priv_key, selected_attacks)
             args.cracked |= result is True or attackobj.has_results()
         else:
