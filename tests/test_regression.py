@@ -179,6 +179,22 @@ def test_cli_decryptfile_reports_unreadable_key(tmp_path):
     assert result.returncode == 255, combined
 
 
+def test_cli_decryptfile_reports_malformed_key(tmp_path):
+    """A --key whose contents cannot be parsed must be reported, not a traceback."""
+    examples = os.path.join(os.path.dirname(__file__), "..", "examples")
+    malformed = tmp_path / "malformed.pem"
+    malformed.write_text("not a key\n", encoding="utf-8")
+
+    result = _run_cli_early_mode(
+        "--decryptfile", os.path.join(examples, "cipher1"), "--key", str(malformed)
+    )
+
+    combined = result.stdout + result.stderr
+    assert "Traceback" not in combined, combined
+    assert f"[!] Could not parse the key file {malformed}" in combined, combined
+    assert result.returncode == 255, combined
+
+
 def test_cli_decryptfile_still_uses_a_readable_key():
     """A readable --key must keep decrypting the file as before."""
     examples = os.path.join(os.path.dirname(__file__), "..", "examples")

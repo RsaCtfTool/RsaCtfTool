@@ -491,6 +491,10 @@ def decrypt_file(args, logger):
             # path could not be read, so report it instead of raising.
             logger.error("--key : file not found or not readable.")
             return False
+        except ValueError:
+            # The path is readable but the contents are not a private key.
+            logger.error(f"[!] Could not parse the key file {args.key}")
+            return False
         decrypts = priv_key.decrypt(args.decrypt)
         print_results(args, None, priv_key, decrypts)
         return True
